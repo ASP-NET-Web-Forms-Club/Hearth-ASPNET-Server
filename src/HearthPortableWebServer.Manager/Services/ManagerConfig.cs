@@ -11,6 +11,7 @@ namespace HearthPortableWebServer.Manager.Services
     public sealed class ManagerConfig
     {
         private const string ConfigFileName = "manager_sites.json";
+        private const string ExampleConfigFileName = "manager_sites.example.json";
         public List<SiteEntry> Sites { get; set; }
 
         public ManagerConfig()
@@ -174,6 +175,30 @@ namespace HearthPortableWebServer.Manager.Services
                 {
                     // Fall back if corrupted
                 }
+            }
+
+            // First-run seeding: if manager_sites.json does not exist yet, seed from
+            // manager_sites.example.json (if shipped) so upgrades never overwrite user sites.
+            string examplePath = Path.Combine(GetAppDirectory(), ExampleConfigFileName);
+            if (!File.Exists(path) && File.Exists(examplePath))
+            {
+                try
+                {
+                    string exampleJson = File.ReadAllText(examplePath, Encoding.UTF8);
+                    JavaScriptSerializer serializer = new JavaScriptSerializer();
+                    List<SiteEntry> seeded = serializer.Deserialize<List<SiteEntry>>(exampleJson);
+                    if (seeded != null)
+                    {
+                        foreach (SiteEntry s in seeded)
+                        {
+                            s.Root = FormatRootPath(s.Root);
+                        }
+                        config.Sites = seeded;
+                        config.Save();
+                        return config;
+                    }
+                }
+                catch { }
             }
 
             // Auto-migration: Check if existing Settings.txt or server.config exists

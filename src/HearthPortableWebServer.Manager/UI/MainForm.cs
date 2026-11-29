@@ -67,6 +67,29 @@ namespace HearthPortableWebServer.Manager.UI
             else
             {
                 ProcessSupervisor.StopOrphans(_config.Sites);
+                // Standalone mode first launch: if no sites are running yet, clear stale manual_stopped.txt
+                // and auto-start any sites configured with AutoStart = true.
+                bool anyAlreadyRunning = false;
+                foreach (SiteEntry s in _config.Sites)
+                {
+                    if (ProcessSupervisor.IsRunning(s.Port))
+                    {
+                        anyAlreadyRunning = true;
+                        break;
+                    }
+                }
+                if (!anyAlreadyRunning)
+                {
+                    ManagerConfig.ClearManualStops();
+                    foreach (SiteEntry s in _config.Sites)
+                    {
+                        if (s.AutoStart)
+                        {
+                            string startErr;
+                            ProcessSupervisor.StartSite(s, true, out startErr);
+                        }
+                    }
+                }
             }
             PopulateSiteList();
 
@@ -548,13 +571,13 @@ namespace HearthPortableWebServer.Manager.UI
             Cursor = Cursors.WaitCursor;
             try
             {
+                ManagerConfig.SetManuallyStopped(_selectedSite.Port, false);
                 if (_serviceConnected && ManagerIpcClient.TryStartSite(_selectedSite.Port, out ok, out err))
                 {
                     // Handled by Windows Service over IPC
                 }
                 else
                 {
-                    ManagerConfig.SetManuallyStopped(_selectedSite.Port, false);
                     ok = ProcessSupervisor.StartSite(_selectedSite, out err);
                 }
             }
@@ -575,6 +598,9 @@ namespace HearthPortableWebServer.Manager.UI
             Cursor = Cursors.WaitCursor;
             try
             {
+                // Persist manual stop immediately so the service watchdog cannot restart it mid-stop.
+                ManagerConfig.SetManuallyStopped(_selectedSite.Port, true);
+
                 bool ok;
                 string err;
                 if (_serviceConnected && ManagerIpcClient.TryStopSite(_selectedSite.Port, out ok, out err))
@@ -583,9 +609,6 @@ namespace HearthPortableWebServer.Manager.UI
                 }
                 else
                 {
-                    // Temporary stop: tell the service watchdog not to auto-restart this site.
-                    // The AutoStart setting is kept and applies again on the next boot / service launch.
-                    ManagerConfig.SetManuallyStopped(_selectedSite.Port, true);
                     ProcessSupervisor.StopSite(_selectedSite.Port);
                 }
             }

@@ -141,13 +141,21 @@ namespace HearthPortableWebServer.Manager.Services
 
             try
             {
+                if (ManagerConfig.IsManuallyStopped(site.Port))
+                {
+                    return;
+                }
+
                 // Restart only if still running
                 if (ProcessSupervisor.IsRunning(site.Port))
                 {
                     ProcessSupervisor.StopSite(site.Port);
                     Thread.Sleep(300);
-                    string err;
-                    ProcessSupervisor.StartSite(site, true, out err);
+                    if (!ManagerConfig.IsManuallyStopped(site.Port))
+                    {
+                        string err;
+                        ProcessSupervisor.StartSite(site, true, out err);
+                    }
                 }
             }
             catch { }

@@ -374,6 +374,11 @@ namespace HearthPortableWebServer.Manager.Services
                 return false;
             }
 
+            if (automatic && ManagerConfig.IsManuallyStopped(site.Port))
+            {
+                return false;
+            }
+
             if (automatic && IsRuntimeMissing(site))
             {
                 errorMessage = MissingRuntimeMessage(site.Engine);

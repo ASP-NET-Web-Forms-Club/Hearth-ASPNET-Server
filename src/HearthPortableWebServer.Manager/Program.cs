@@ -9,7 +9,7 @@ namespace HearthPortableWebServer.Manager
     static class Program
     {
         [STAThread]
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
             if (args != null && args.Length > 0)
             {
@@ -17,30 +17,18 @@ namespace HearthPortableWebServer.Manager
                 if (first == "--service" || first == "-service")
                 {
                     ServiceBase.Run(new ManagerService());
-                    return;
+                    return 0;
                 }
-                if (first == "--start-all" || first == "-start-all")
+                if (ManagerCli.IsCliInvocation(args))
                 {
-                    System.Collections.Generic.List<string> ipcErrors;
-                    if (!ManagerIpcClient.TryStartAll(out ipcErrors))
-                    {
-                        ProcessSupervisor.StartAll(ManagerConfig.Load().Sites);
-                    }
-                    return;
-                }
-                if (first == "--stop-all" || first == "-stop-all")
-                {
-                    if (!ManagerIpcClient.TryStopAll())
-                    {
-                        ProcessSupervisor.StopAll(ManagerConfig.Load().Sites);
-                    }
-                    return;
+                    return ManagerCli.Execute(args);
                 }
             }
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());
+            return 0;
         }
     }
 }

@@ -118,6 +118,7 @@ namespace HearthPortableWebServer.Manager.Services
 
             if (cmd == "start")
             {
+                ManagerConfig.SetManuallyStopped(req.Port, false);
                 lock (_opLock)
                 {
                     ManagerConfig config = ManagerConfig.Load();
@@ -136,6 +137,8 @@ namespace HearthPortableWebServer.Manager.Services
 
             if (cmd == "stop")
             {
+                ManagerConfig.SetManuallyStopped(req.Port, true);
+                try { _wakeEvent.Set(); } catch { }
                 lock (_opLock)
                 {
                     ManagerConfig.SetManuallyStopped(req.Port, true);

@@ -7,49 +7,68 @@ description: Control and configure Hearth Portable Web Server (ASP.NET Web Forms
 
 Use this skill whenever you need to start, stop, configure, or inspect local websites hosted by **Hearth Portable Web Server**.
 
-> Replace `<HEARTH_DIR>` with the folder containing `HearthPortableWebServer.Manager.exe` and `HearthPortableWebServer.Host.exe` (for example, `D:\aifiles\Hearth-ASP.NET-Portable-Web-Server\github\build\Release`).
+> Replace `<HEARTH_DIR>` with the folder containing `HearthPortableWebServer.Manager.exe` and `HearthPortableWebServer.Host.exe` (for example, `C:\tools\hearth-web-server`).
 
 ---
 
-## 1. Quick Single-Site ASP.NET Control (`Host.exe`)
+## 1. Multi-Site Manager CLI Commands (`Manager.exe` - Recommended)
 
-Use `HearthPortableWebServer.Host.exe` directly to run or stop a standalone classic ASP.NET Web Forms site without modifying `manager_sites.json`.
+`HearthPortableWebServer.Manager.exe` manages multiple sites across different runtimes (`PHP`, `ASP.NET`, `Python`, `Node.js`, `.NET Core`, `Other`) using `<HEARTH_DIR>\manager_sites.json` and communicates over Named Pipe IPC with `HearthManagerService` when running.
 
-* **Start a site (background):**
+* **Show full CLI & AI integration help:**
   ```powershell
-  Start-Process -FilePath "<HEARTH_DIR>\HearthPortableWebServer.Host.exe" `
-    -ArgumentList '--port 8080 --root "D:\path\to\wwwroot"' `
-    -WindowStyle Hidden
+  & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --help
   ```
-* **Stop a running ASP.NET site gracefully:**
+  *(Supported aliases: `-help`, `-h`, `/?`, `--guide`)*
+
+* **List all configured sites & live status (table or JSON):**
   ```powershell
-  & "<HEARTH_DIR>\HearthPortableWebServer.Host.exe" --stop --port 8080
+  & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --list
+  & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --list --json
   ```
-* **Install / Uninstall as a per-port Windows Service (Admin required):**
+
+* **Add a new website (auto-picks next free port if `--port` is omitted):**
   ```powershell
-  & "<HEARTH_DIR>\HearthPortableWebServer.Host.exe" --install --port 8080 --root "D:\path\to\wwwroot"
-  & "<HEARTH_DIR>\HearthPortableWebServer.Host.exe" --uninstall --port 8080
+  & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --add --name "my-site" --engine PHP --root "C:\www\my-site" --autostart true --autorestart true
   ```
-  Service name format: `HearthPortableWebServer_Port<port>`.
+  * Supported `--engine` values: `"PHP"`, `"ASP.NET"`, `"Python"`, `"Node.js"`, `".NET Core"`, `"Other"`.
+  * Optional flags: `--port <n>`, `--script "<entry>"`, `--exe "<path>"`, `--start true|false`.
 
----
+* **Edit an existing website (target by `--port`, `--name`, or `--id`):**
+  ```powershell
+  & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --edit --name "my-site" --new-port 8091 --root "C:\www\my-site-v2"
+  & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --edit --port 8090 --new-name "renamed-site" --autostart true
+  ```
 
-## 2. Multi-Site Manager Control (`Manager.exe`)
+* **Start / Stop a single website:**
+  ```powershell
+  & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --start --name "my-site"
+  & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --stop --name "my-site"
+  ```
+  *(Can also target by `--port <port>`.)*
 
-`HearthPortableWebServer.Manager.exe` manages multiple sites across different runtimes (`ASP.NET`, `PHP`, `Python`, `Node.js`, `.NET Core`, `Other`) using `<HEARTH_DIR>\manager_sites.json`.
+* **Delete a website entry (stops server; preserves files on disk):**
+  ```powershell
+  & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --delete --name "my-site"
+  ```
 
-* **Start all configured sites:**
+* **Start / Stop all configured sites:**
   ```powershell
   & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --start-all
-  ```
-* **Stop all configured sites:**
-  ```powershell
   & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --stop-all
   ```
 
-### Managing Sites via `manager_sites.json`
+* **Install / Uninstall background Windows Service (Admin required):**
+  ```powershell
+  & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --install-service
+  & "<HEARTH_DIR>\HearthPortableWebServer.Manager.exe" --uninstall-service
+  ```
 
-Edit `<HEARTH_DIR>\manager_sites.json` (UTF-8 without BOM) to add, update, or remove sites:
+---
+
+## 2. Managing Sites Directly via `manager_sites.json`
+
+You may also read or edit `<HEARTH_DIR>\manager_sites.json` (UTF-8 without BOM):
 
 ```json
 [
@@ -62,7 +81,7 @@ Edit `<HEARTH_DIR>\manager_sites.json` (UTF-8 without BOM) to add, update, or re
     "Script": "",
     "Executable": "",
     "AutoStart": true,
-    "AutoRestart": true
+    "AutoRestart": false
   }
 ]
 ```
@@ -73,16 +92,10 @@ Edit `<HEARTH_DIR>\manager_sites.json` (UTF-8 without BOM) to add, update, or re
 * `Engine`: One of `"ASP.NET"`, `"PHP"`, `"Python"`, `"Node.js"`, `".NET Core"`, or `"Other"`.
 * `Port`: TCP port number (must be unique per site).
 * `Root`: Absolute path, or path relative to `<HEARTH_DIR>` (e.g., `"wwwroot"`). Do not end with a trailing backslash.
-* `Script`: Entry script or arguments:
-  * `ASP.NET`: Leave empty `""`.
-  * `Python`: Entry script (default `"app.py"`). Hearth passes `PORT` and `HTTP_PLATFORM_PORT` env vars.
-  * `Node.js`: Entry script (default `"server.js"`). Hearth passes `PORT` and `HTTP_PLATFORM_PORT` env vars.
-  * `PHP`: Optional router script (Hearth runs `php -S 127.0.0.1:<port> -t "<root>"`).
-  * `.NET Core`: Optional DLL/script or `"run"` (Hearth sets `ASPNETCORE_URLS=http://localhost:<port>`).
-  * `Other`: Command arguments; `{port}` or `%port%` is replaced with the port number.
-* `Executable`: Leave empty `""` to auto-discover bundled runtimes (`<HEARTH_DIR>\runtimes\...`), project `.venv`, or system `PATH`. Otherwise set an explicit executable path.
+* `Script`: Entry script or arguments (`ASP.NET`: `""`, `Python`: `"app.py"`, `Node.js`: `"server.js"`, `PHP`: optional router, `.NET Core`: `"run"` or DLL/EXE).
+* `Executable`: Leave empty `""` to auto-discover bundled runtimes (`<HEARTH_DIR>\runtimes\...`), project `.venv`, or system `PATH`.
 * `AutoStart`: If `true`, `HearthManagerService` automatically starts and keeps this site running.
-* `AutoRestart`: If `true`, restarts the site automatically when source files change (live reload).
+* `AutoRestart`: If `true`, restarts non-ASP.NET sites automatically when source files change (live reload).
 
 ---
 
@@ -91,22 +104,12 @@ Edit `<HEARTH_DIR>\manager_sites.json` (UTF-8 without BOM) to add, update, or re
 When the Windows Service `HearthManagerService` is active, its watchdog polls every ~1 second:
 * **Check service status:** `Get-Service HearthManagerService`
 * **Start/Stop the service (Admin):** `Start-Service HearthManagerService` / `Stop-Service HearthManagerService`
-* **Auto-start a site:** Set `"AutoStart": true` in `manager_sites.json` and ensure its port is **not** in `<HEARTH_DIR>\manual_stopped.txt`.
-* **Temporarily stop a single site:** Append its port number (one port per line) to `<HEARTH_DIR>\manual_stopped.txt`. The watchdog will stop the process within ~1 second without changing `AutoStart`.
-* **Resume a manually stopped site:** Remove its port number from `<HEARTH_DIR>\manual_stopped.txt`.
-* **Delete or change a site's port:** Update `manager_sites.json`; the watchdog automatically stops orphaned processes whose ports are no longer configured.
+* **Temporary manual-stop file:** `<HEARTH_DIR>\manual_stopped.txt` lists ports (one per line) temporarily stopped without changing `AutoStart`.
 
 ---
 
-## 4. Checking Running Status
+## 4. Quick Single-Site ASP.NET Control (`Host.exe`)
 
-* **Check listening port:**
-  ```powershell
-  Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue
-  ```
-* **Check tracked non-ASP.NET processes:** Read `<HEARTH_DIR>\tracked_processes.txt` (`port|pid|processName` per line).
-* **Check ASP.NET Host status / trigger recycle via IPC:**
-  * Running mutex: `Global\HearthPortableWebServer_Running_<port>`
-  * Ready event: `Global\HearthPortableWebServer_Ready_<port>`
-  * Shutdown event: `Global\HearthPortableWebServer_Shutdown_<port>`
-  * Recycle AppDomain event: `Global\HearthPortableWebServer_Recycle_<port>`
+Use `HearthPortableWebServer.Host.exe` directly to run or stop a standalone classic ASP.NET Web Forms site without modifying `manager_sites.json`:
+* **Start:** `Start-Process -FilePath "<HEARTH_DIR>\HearthPortableWebServer.Host.exe" -ArgumentList '--port 8080 --root "D:\path\to\wwwroot"' -WindowStyle Hidden`
+* **Stop:** `& "<HEARTH_DIR>\HearthPortableWebServer.Host.exe" --stop --port 8080`

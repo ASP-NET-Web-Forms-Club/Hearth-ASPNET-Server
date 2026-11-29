@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Security.Principal;
 using System.ServiceProcess;
 using Microsoft.Win32;
 
@@ -223,6 +224,12 @@ namespace HearthPortableWebServer.Manager.Services
 
         private static string ExecutablePath()
         {
+            string managerInAppDir = Path.Combine(ManagerConfig.GetAppDirectory(), "HearthPortableWebServer.Manager.exe");
+            if (File.Exists(managerInAppDir))
+            {
+                return managerInAppDir;
+            }
+
             Assembly entry = Assembly.GetEntryAssembly();
             if (entry != null && !string.IsNullOrEmpty(entry.Location))
             {
@@ -231,14 +238,37 @@ namespace HearthPortableWebServer.Manager.Services
             return Process.GetCurrentProcess().MainModule.FileName;
         }
 
+        public static bool IsProcessElevated()
+        {
+            try
+            {
+                using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+                {
+                    WindowsPrincipal principal = new WindowsPrincipal(identity);
+                    return principal.IsInRole(WindowsBuiltInRole.Administrator);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private static int RunElevated(string fileName, string arguments)
         {
-            ProcessStartInfo psi = new ProcessStartInfo(fileName, arguments)
-            {
-                UseShellExecute = true,
-                Verb = "runas",
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
+            bool alreadyElevated = IsProcessElevated();
+            ProcessStartInfo psi = alreadyElevated
+                ? new ProcessStartInfo(fileName, arguments)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                }
+                : new ProcessStartInfo(fileName, arguments)
+                {
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
 
             try
             {

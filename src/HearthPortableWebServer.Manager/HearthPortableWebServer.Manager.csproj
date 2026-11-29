@@ -48,6 +48,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Models\SiteEntry.cs" />
+    <Compile Include="Services\ManagerCli.cs" />
     <Compile Include="Services\ManagerConfig.cs" />
     <Compile Include="Services\ManagerIpc.cs" />
     <Compile Include="Services\ProcessSupervisor.cs" />

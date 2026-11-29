@@ -294,7 +294,7 @@ namespace HearthPortableWebServer.Manager.Services
         {
             succeeded = false;
             error = null;
-            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "start", Port = port }, 500);
+            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "start", Port = port }, 3000);
             if (resp == null) return false;
             succeeded = resp.Ok;
             error = resp.Error;
@@ -305,7 +305,7 @@ namespace HearthPortableWebServer.Manager.Services
         {
             succeeded = false;
             error = null;
-            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "stop", Port = port }, 500);
+            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "stop", Port = port }, 3000);
             if (resp == null) return false;
             succeeded = resp.Ok;
             error = resp.Error;
@@ -314,14 +314,14 @@ namespace HearthPortableWebServer.Manager.Services
 
         public static bool TryStopSiteForReconfig(int port)
         {
-            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "stop_reconfig", Port = port }, 500);
+            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "stop_reconfig", Port = port }, 3000);
             return resp != null && resp.Ok;
         }
 
         public static bool TryStartAll(out List<string> errors)
         {
             errors = new List<string>();
-            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "start_all" }, 500);
+            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "start_all" }, 3000);
             if (resp == null) return false;
             if (resp.Errors != null) errors.AddRange(resp.Errors);
             else if (!resp.Ok && !string.IsNullOrEmpty(resp.Error)) errors.Add(resp.Error);
@@ -330,19 +330,19 @@ namespace HearthPortableWebServer.Manager.Services
 
         public static bool TryStopAll()
         {
-            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "stop_all" }, 500);
+            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "stop_all" }, 3000);
             return resp != null && resp.Ok;
         }
 
         public static bool TryReload()
         {
-            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "reload" }, 300);
+            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "reload" }, 1000);
             return resp != null && resp.Ok;
         }
 
         public static bool TryStopOrphans()
         {
-            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "stop_orphans" }, 300);
+            ManagerIpc.IpcResponse resp = Send(new ManagerIpc.IpcRequest { Command = "stop_orphans" }, 1500);
             return resp != null && resp.Ok;
         }
     }
