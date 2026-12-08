@@ -206,6 +206,16 @@ namespace HearthPortableWebServer.Hosting
                     return;
                 }
 
+                // IIS requestFiltering hiddenSegments: never serve bin, App_Data, App_Code...
+                // (404, like IIS, so existence is not revealed). Checked before anything
+                // else touches the path, so it covers static files and ASP.NET handlers.
+                if (ContainsHiddenSegment(context.Request.RawUrl) ||
+                    ContainsHiddenSegment(context.Request.Url.LocalPath))
+                {
+                    WriteStatus(context, 404, "Not Found");
+                    return;
+                }
+
                 string effectivePath = ResolveEffectivePath(context.Request.Url.LocalPath);
                 ListenerHttpWorkerRequest worker =
                     new ListenerHttpWorkerRequest(context, _physicalDir, _virtualDir, effectivePath);
@@ -234,6 +244,62 @@ namespace HearthPortableWebServer.Hosting
             {
                 TryWriteError(context, ex);
             }
+        }
+
+        // Same list IIS ships in applicationHost.config requestFiltering/hiddenSegments.
+        private static readonly string[] HiddenSegments =
+        {
+            "bin", "App_code", "App_GlobalResources", "App_LocalResources",
+            "App_WebReferences", "App_Data", "App_Browsers"
+        };
+
+        /// <summary>
+        /// True if any path segment (case-insensitive) is an IIS hidden segment. The path
+        /// is URL-decoded repeatedly (defeats %2f / double encoding), the query string is
+        /// dropped, '\' is treated as '/', and each segment is normalised the way Windows
+        /// resolves names: trailing dots/spaces and any ":stream" suffix are removed.
+        /// </summary>
+        internal static bool ContainsHiddenSegment(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            int query = path.IndexOf('?');
+            if (query >= 0)
+            {
+                path = path.Substring(0, query);
+            }
+
+            for (int i = 0; i < 5; i++)
+            {
+                string decoded = Uri.UnescapeDataString(path);
+                if (decoded == path)
+                {
+                    break;
+                }
+                path = decoded;
+            }
+
+            foreach (string raw in path.Replace('\\', '/').Split('/'))
+            {
+                string segment = raw;
+                int colon = segment.IndexOf(':');
+                if (colon >= 0)
+                {
+                    segment = segment.Substring(0, colon);
+                }
+                segment = segment.TrimEnd('.', ' ', '\t').Trim();
+                foreach (string hidden in HiddenSegments)
+                {
+                    if (string.Equals(segment, hidden, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private static void WriteStatus(HttpListenerContext context, int statusCode, string text)
