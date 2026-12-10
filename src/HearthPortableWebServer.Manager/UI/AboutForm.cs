@@ -8,7 +8,8 @@ namespace HearthPortableWebServer.Manager.UI
     /// <summary>Small "About" dialog for the Manager.</summary>
     public class AboutForm : Form
     {
-        public const string HearthVersion = "1.8";
+        /// <summary>Version read from the assembly info at runtime (e.g. "1.11.0.0").</summary>
+        public static readonly string HearthVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString();
         private const string ProjectUrl = "https://github.com/ASP-NET-Web-Forms-Club/Hearth-ASPNET-Server";
         private const string DownloadUrl = "https://github.com/ASP-NET-Web-Forms-Club/Hearth-ASPNET-Server/releases";
 

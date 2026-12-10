@@ -18,6 +18,12 @@ namespace HearthPortableWebServer.Manager.Services
         private static readonly Dictionary<int, Process> _trackedProcesses = new Dictionary<int, Process>();
         private static readonly object _procLock = new object();
 
+        // Serialises start/stop of sites inside this process. The service watchdog, IPC requests and the
+        // live-reload watcher (timer thread) can otherwise start the same port concurrently: both launches
+        // pass the IsRunning check, the second overwrites the tracked/persisted PID of the first, and the
+        // process that actually owns the port is no longer tracked, so Stop can never kill it.
+        private static readonly object _siteOpLock = new object();
+
         public static string HostExePath()
         {
             return Path.Combine(ManagerConfig.GetAppDirectory(), "HearthPortableWebServer.Host.exe");
@@ -367,6 +373,14 @@ namespace HearthPortableWebServer.Manager.Services
         /// </summary>
         public static bool StartSite(SiteEntry site, bool automatic, out string errorMessage)
         {
+            lock (_siteOpLock)
+            {
+                return StartSiteCore(site, automatic, out errorMessage);
+            }
+        }
+
+        private static bool StartSiteCore(SiteEntry site, bool automatic, out string errorMessage)
+        {
             errorMessage = null;
             if (site == null)
             {
@@ -388,6 +402,13 @@ namespace HearthPortableWebServer.Manager.Services
             if (IsRunning(site.Port))
             {
                 return true;
+            }
+
+            // A leftover, untracked Hearth runtime (e.g. php.exe from runtimes\) still holding the port
+            // is ours to clean up; anything else on the port is left alone.
+            if (IsPortOccupiedByOther(site.Port) && KillStrayRuntimeListener(site.Port))
+            {
+                WaitForPortFree(site.Port, 30);
             }
 
             if (IsPortOccupiedByOther(site.Port))
@@ -745,6 +766,73 @@ namespace HearthPortableWebServer.Manager.Services
         }
 
         public static bool StopSite(int port)
+        {
+            lock (_siteOpLock)
+            {
+                bool stopped = StopSiteCore(port);
+
+                // Verify the port is really freed. If a Hearth runtime process (lost from tracking)
+                // still listens on it, kill it. Processes Hearth did not start are never touched.
+                if (!WaitForPortFree(port, 10) && KillStrayRuntimeListener(port))
+                {
+                    WaitForPortFree(port, 30);
+                }
+                return stopped && !IsRunning(port);
+            }
+        }
+
+        private static bool WaitForPortFree(int port, int tenthsOfSecond)
+        {
+            for (int i = 0; i < tenthsOfSecond; i++)
+            {
+                if (!IsPortListening(port)) return true;
+                Thread.Sleep(100);
+            }
+            return !IsPortListening(port);
+        }
+
+        /// <summary>
+        /// Kills the process listening on <paramref name="port"/> only if Hearth started it: its executable
+        /// lives under the Hearth "runtimes" folder (or is Hearth's Host.exe) and its command line refers to
+        /// the port. Returns true if a process was killed.
+        /// </summary>
+        private static bool KillStrayRuntimeListener(int port)
+        {
+            int pid = FindPidByPort(port);
+            if (pid <= 4) return false;
+            try
+            {
+                string appDir = ManagerConfig.GetAppDirectory();
+                string runtimesDir = Path.GetFullPath(Path.Combine(appDir, "runtimes")).TrimEnd('\\') + "\\";
+                string hostExe = Path.GetFullPath(HostExePath());
+                string portText = port.ToString(CultureInfo.InvariantCulture);
+
+                using (System.Management.ManagementObjectSearcher searcher = new System.Management.ManagementObjectSearcher(
+                    "SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE ProcessId = " + pid.ToString(CultureInfo.InvariantCulture)))
+                {
+                    foreach (System.Management.ManagementObject mo in searcher.Get())
+                    {
+                        string exePath = (mo["ExecutablePath"] as string) ?? string.Empty;
+                        string cmd = (mo["CommandLine"] as string) ?? string.Empty;
+                        if (exePath.Length == 0) continue;
+
+                        bool hearthExe = exePath.StartsWith(runtimesDir, StringComparison.OrdinalIgnoreCase) ||
+                                         string.Equals(exePath, hostExe, StringComparison.OrdinalIgnoreCase);
+                        bool mentionsPort = Regex.IsMatch(cmd, @"(?<!\d)" + portText + @"(?!\d)");
+                        if (hearthExe && mentionsPort)
+                        {
+                            Trace.TraceWarning("Hearth: killing untracked " + exePath + " (PID " + pid + ") still listening on port " + portText + ".");
+                            KillProcessTree(pid);
+                            return true;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private static bool StopSiteCore(int port)
         {
             SiteWatcherManager.StopWatcher(port);
 
